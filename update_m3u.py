@@ -1,8 +1,8 @@
 import urllib.request
 
 SOURCES = [
-    "https://iptv-org.github.io/iptv/languages/tr.m3u",
-]
+    
+][https://iptv-org.github.io/iptv/languages/tur.m3u](https://iptv-org.github.io/iptv/languages/tur.m3u)
 OUTPUT_FILE = "playlist.m3u"
 
 def fetch_lines(url):
