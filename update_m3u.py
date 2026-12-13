@@ -1,181 +1,70 @@
 
-#!/usr/bin/env python3
-"""
-Mevcut GitHub deponuzdaki update_m3u.py ile tam uyumlu:
-Yalnızca çalışan (canlı) Türkiye Ulusal ve Sinema kanallarını
-playlist.m3u dosyasına yazar.
-"""
-
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import re
 import urllib.request
-from pathlib import Path
 
-TURKISH_SOURCES = [
+SOURCES = [
     "https://iptv-org.github.io/iptv/countries/tr.m3u",
-    "https://iptv-org.github.io/iptv/languages/tr.m3u",
-]
-
-MOVIE_SOURCES = [
+    "https://iptv-org.github.io/iptv/languages/tur.m3u",
     "https://iptv-org.github.io/iptv/categories/movies.m3u",
+    "https://iptv-org.github.io/iptv/categories/classic.m3u",
 ]
 
-OUTPUT_FILE = Path("playlist.m3u")
+OUTPUT_FILE = "playlist.m3u"
 
-# True yaparsanız tüm Türkçe/Türkiye kanallarını alır;
-# False bırakırsanız yalnızca aşağıdaki ulusal kanalları seçer.
-ALL_TR_CHANNELS = False
+SINEMA_ANAHTAR_KELIMELER = (
+    "sinema", "film", "movie", "movies", "cinema", "classic", "yesilcam", "yeşilçam", "trt 2"
+)
 
-# [Geo-blocked] veya [Not 24/7] etiketli kanalları hariç tut
-EXCLUDE_RESTRICTED = True
-
-# Çalışmayan (offline) yayınları ayıklamak için True bırakın
-CHECK_ALIVE = True
-
-# Sinema kategorisinde maksimum kanal sayısı (0 = tümünü al)
-MAX_MOVIE_CHANNELS = 100
-
-ULUSAL_KEYWORDS = [
-    "trt 1", "trt 2", "trt haber", "trt spor", "trt belgesel",
-    "trt cocuk", "trt çocuk", "trt muzik", "trt müzik", "trt turk", "trt türk",
-    "atv", "a2", "kanal d", "show tv", "star tv", "tv8", "now", "fox",
-    "kanal 7", "beyaz tv", "360", "tv4", "tlc", "dmax", "teve2",
-    "haberturk", "habertürk", "ntv", "cnn turk", "cnn türk", "halk tv",
-    "sozcu", "sözcü", "tele1", "ulke tv", "ülke tv", "a haber", "tgrt haber",
-    "tv100", "krt", "flash", "benguturk", "bengütürk", "cartoon network",
-]
-
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; IPTV-Playlist-Builder/1.0)"
-}
-
-
-def fetch_text(url: str) -> str:
+def fetch_lines(url):
     try:
-        req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return resp.read().decode("utf-8", errors="replace")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return resp.read().decode("utf-8", errors="ignore").splitlines()
     except Exception:
-        return ""
+        return []
 
+def is_alive(stream_url):
+    for method in ("HEAD", "GET"):
+        try:
+            headers = {"User-Agent": "Mozilla/5.0"}
+            if method == "GET":
+                headers["Range"] = "bytes=0-1024"
+            req = urllib.request.Request(stream_url, method=method, headers=headers)
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                if resp.status < 400:
+                    return True
+        except Exception:
+            continue
+    return False
 
-def parse_m3u(content: str) -> list[dict]:
-    lines = [line.strip() for line in content.splitlines() if line.strip()]
-    channels = []
-    i = 0
-    while i < len(lines):
-        if lines[i].startswith("#EXTINF:"):
-            extinf = lines[i]
-            extra = []
-            i += 1
-            while i < len(lines) and lines[i].startswith("#"):
-                extra.append(lines[i])
-                i += 1
-            if i < len(lines):
-                url = lines[i]
-                name = extinf.split(",", 1)[-1].strip() if "," in extinf else "Bilinmeyen"
-                channels.append({
-                    "extinf": extinf,
-                    "extra": extra,
-                    "url": url,
-                    "name": name,
-                })
-        i += 1
-    return channels
-
-
-def set_group(extinf: str, group_name: str) -> str:
-    if 'group-title="' in extinf:
-        return re.sub(r'group-title="[^"]*"', f'group-title="{group_name}"', extinf)
-    if "," in extinf:
-        left, right = extinf.split(",", 1)
-        return f'{left} group-title="{group_name}",{right}'
-    return extinf
-
-
-def is_allowed(channel: dict) -> bool:
-    if not EXCLUDE_RESTRICTED:
-        return True
-    name_low = channel["name"].lower()
-    return "[geo-blocked]" not in name_low and "[not 24/7]" not in name_low
-
-
-def is_ulusal(channel: dict) -> bool:
-    if ALL_TR_CHANNELS:
-        return True
-    name_low = channel["name"].lower()
-    return any(kw in name_low for kw in ULUSAL_KEYWORDS)
-
-
-def is_alive(stream_url: str) -> bool:
-    try:
-        req = urllib.request.Request(stream_url, headers=HEADERS, method="GET")
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            return 200 <= resp.status < 400
-    except Exception:
+def is_turkish_cinema(extinf_line, source_url):
+    lower = extinf_line.lower()
+    is_tr = (
+        "countries/tr.m3u" in source_url
+        or "languages/tur.m3u" in source_url
+        or '.tr"' in lower
+        or "türk" in lower
+        or "turk" in lower
+    )
+    if not is_tr:
         return False
+    if "categories/movies.m3u" in source_url or "categories/classic.m3u" in source_url:
+        return True
+    return any(k in lower for k in SINEMA_ANAHTAR_KELIMELER)
 
+lines_out = ["#EXTM3U"]
+seen_urls = set()
 
-def filter_alive(channels: list[dict]) -> list[dict]:
-    if not CHECK_ALIVE or not channels:
-        return channels
-    alive_urls = set()
-    with ThreadPoolExecutor(max_workers=20) as pool:
-        futures = {pool.submit(is_alive, ch["url"]): ch["url"] for ch in channels}
-        for fut in as_completed(futures):
-            url = futures[fut]
-            if fut.result():
-                alive_urls.add(url)
-    return [ch for ch in channels if ch["url"] in alive_urls]
-
-
-def main() -> None:
-    seen_urls = set()
-    ulusal_candidates = []
-    sinema_candidates = []
-
-    for src in TURKISH_SOURCES:
-        for ch in parse_m3u(fetch_text(src)):
-            if ch["url"] in seen_urls or not is_allowed(ch):
+for src in SOURCES:
+    lines = fetch_lines(src)
+    for i, line in enumerate(lines):
+        if line.startswith("#EXTINF") and i + 1 < len(lines):
+            if not is_turkish_cinema(line, src):
                 continue
-            if 'group-title="Movies"' in ch["extinf"]:
-                ch["extinf"] = set_group(ch["extinf"], "Sinema")
-                sinema_candidates.append(ch)
-                seen_urls.add(ch["url"])
-            elif is_ulusal(ch):
-                ch["extinf"] = set_group(ch["extinf"], "Ulusal")
-                ulusal_candidates.append(ch)
-                seen_urls.add(ch["url"])
+            stream_url = lines[i + 1].strip()
+            if stream_url.startswith("http") and stream_url not in seen_urls and is_alive(stream_url):
+                seen_urls.add(stream_url)
+                lines_out.append(line)
+                lines_out.append(stream_url)
 
-    for src in MOVIE_SOURCES:
-        for ch in parse_m3u(fetch_text(src)):
-            if ch["url"] in seen_urls or not is_allowed(ch):
-                continue
-            ch["extinf"] = set_group(ch["extinf"], "Sinema")
-            sinema_candidates.append(ch)
-            seen_urls.add(ch["url"])
-
-    if MAX_MOVIE_CHANNELS > 0:
-        sinema_candidates = sinema_candidates[: MAX_MOVIE_CHANNELS * 2]
-
-    ulusal_live = filter_alive(ulusal_candidates)
-    sinema_live = filter_alive(sinema_candidates)
-    if MAX_MOVIE_CHANNELS > 0:
-        sinema_live = sinema_live[:MAX_MOVIE_CHANNELS]
-
-    final_channels = ulusal_live + sinema_live
-    out_lines = ["#EXTM3U"]
-    for ch in final_channels:
-        out_lines.append(ch["extinf"])
-        out_lines.extend(ch["extra"])
-        out_lines.append(ch["url"])
-
-    OUTPUT_FILE.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
-    print(f"Tamamlandı: {len(ulusal_live)} Ulusal + {len(sinema_live)} Sinema kanalı '{OUTPUT_FILE}' dosyasına yazıldı.")
-
-
-if __name__ == "__main__":
-    main()
-
-
-  
+with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
+    f.write("\n".join(lines_out) + "\n")
