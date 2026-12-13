@@ -1,4 +1,4 @@
-```python
+
 #!/usr/bin/env python3
 """
 Mevcut GitHub deponuzdaki update_m3u.py ile tam uyumlu:
@@ -176,6 +176,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-```
+
 
   
