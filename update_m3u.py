@@ -10,7 +10,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 SOURCE_URL = "https://iptv-org.github.io/iptv/countries/tr.m3u"
-OUTPUT_FILE = "kanallar.m3u"
+OUTPUT_FILE = "playlist.m3u"
 REQUEST_TIMEOUT = 7
 MAX_WORKERS = 20
 DEFAULT_USER_AGENT = (
