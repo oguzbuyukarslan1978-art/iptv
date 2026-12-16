@@ -61,7 +61,14 @@ class Channel:
     vlc_opts: list[str] = field(default_factory=list)
     user_agent: str = DEFAULT_USER_AGENT
     category: str = "Ulusal"
-
+CUSTOM_CHANNELS: list[Channel] = [
+    Channel(
+        extinf='#EXTINF:-1 tvg-id="ATV.tr" group-title="Ulusal",ATV',
+        name="ATV",
+        url="https://trkvz-live.daioncdn.net/atv/atv.m3u8",
+        category="Ulusal",
+    ),
+]
 
 def fetch_source(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_USER_AGENT})
@@ -189,7 +196,12 @@ def main() -> int:
             ch, ok = future.result()
             if ok:
                 working.append(ch)
-
+    existing_urls = {ch.url for ch in working}
+    for custom_ch in CUSTOM_CHANNELS:
+        if custom_ch.url not in existing_urls:
+            working.append(custom_ch)
+            existing_urls.add(custom_ch.url)
+            
     counts = {cat: 0 for cat in CATEGORY_ORDER}
     for ch in working:
         counts[ch.category] = counts.get(ch.category, 0) + 1
