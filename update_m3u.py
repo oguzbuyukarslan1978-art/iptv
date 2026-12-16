@@ -68,6 +68,12 @@ CUSTOM_CHANNELS: list[Channel] = [
         url="https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/atv/atv_1080p.m3u8",
         category="Ulusal",
     ),
+    Channel(
+        extinf='#EXTINF:-1 tvg-id="NOWTV.tr" group-title="Ulusal",NOW TV',
+        name="NOW TV",
+        url="https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv.m3u8",
+        category="Ulusal",
+    ),
 ]
 
 def fetch_source(url: str) -> str:
