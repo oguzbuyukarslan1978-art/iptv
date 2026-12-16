@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 from __future__ import annotations
 
@@ -60,21 +59,29 @@ class Channel:
     orig_group: str = ""
     vlc_opts: list[str] = field(default_factory=list)
     user_agent: str = DEFAULT_USER_AGENT
+    referer: str = ""
     category: str = "Ulusal"
+
+
 CUSTOM_CHANNELS: list[Channel] = [
     Channel(
         extinf='#EXTINF:-1 tvg-id="ATV.tr" tvg-logo="https://i.imgur.com/HyVUwFC.png" group-title="Ulusal",ATV',
         name="ATV",
-        url="https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/atv/atv_1080p.m3u8",
+        url="https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/atv/atv_720p.m3u8",
+        vlc_opts=[f"#EXTVLCOPT:http-user-agent={DEFAULT_USER_AGENT}"],
+        user_agent=DEFAULT_USER_AGENT,
         category="Ulusal",
     ),
     Channel(
         extinf='#EXTINF:-1 tvg-id="NOWTV.tr" tvg-logo="https://i.imgur.com/5EYjWK7.png" group-title="Ulusal",NOW TV',
         name="NOW TV",
-        url="https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv.m3u8",
+        url="https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv_720p.m3u8",
+        vlc_opts=[f"#EXTVLCOPT:http-user-agent={DEFAULT_USER_AGENT}"],
+        user_agent=DEFAULT_USER_AGENT,
         category="Ulusal",
     ),
 ]
+
 
 def fetch_source(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_USER_AGENT})
@@ -105,9 +112,14 @@ def parse_m3u(content: str) -> list[Channel]:
             orig_group = group_match.group(1) if group_match else ""
 
             ua = DEFAULT_USER_AGENT
+            ref = ""
             for opt in current_vlc_opts:
-                if opt.lower().startswith("#extvlcopt:http-user-agent="):
+                low = opt.lower()
+                if low.startswith("#extvlcopt:http-user-agent="):
                     ua = opt.split("=", 1)[1].strip()
+                elif low.startswith("#extvlcopt:http-referrer="):
+                    ref = opt.split("=", 1)[1].strip()
+
             ua_match = re.search(r'http-user-agent="([^"]*)"', current_extinf)
             if ua_match:
                 ua = ua_match.group(1)
@@ -120,6 +132,7 @@ def parse_m3u(content: str) -> list[Channel]:
                     orig_group=orig_group,
                     vlc_opts=current_vlc_opts,
                     user_agent=ua,
+                    referer=ref,
                 )
             )
             current_extinf = None
@@ -140,11 +153,11 @@ def check_stream(ch: Channel) -> tuple[Channel, bool]:
     if not ch.url.startswith(("http://", "https://")):
         return ch, False
 
-    req = urllib.request.Request(
-        ch.url,
-        headers={"User-Agent": ch.user_agent, "Accept": "*/*"},
-        method="GET",
-    )
+    headers = {"User-Agent": ch.user_agent, "Accept": "*/*"}
+    if ch.referer:
+        headers["Referer"] = ch.referer
+
+    req = urllib.request.Request(ch.url, headers=headers, method="GET")
     try:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
             if resp.status not in (200, 206):
@@ -202,12 +215,18 @@ def main() -> int:
             ch, ok = future.result()
             if ok:
                 working.append(ch)
+
     existing_urls = {ch.url for ch in working}
+    existing_names = {ch.name.strip().casefold() for ch in working}
     for custom_ch in CUSTOM_CHANNELS:
-        if custom_ch.url not in existing_urls:
+        if (
+            custom_ch.url not in existing_urls
+            and custom_ch.name.strip().casefold() not in existing_names
+        ):
             working.append(custom_ch)
             existing_urls.add(custom_ch.url)
-            
+            existing_names.add(custom_ch.name.strip().casefold())
+
     counts = {cat: 0 for cat in CATEGORY_ORDER}
     for ch in working:
         counts[ch.category] = counts.get(ch.category, 0) + 1
