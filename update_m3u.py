@@ -65,7 +65,7 @@ CUSTOM_CHANNELS: list[Channel] = [
     Channel(
         extinf='#EXTINF:-1 tvg-id="ATV.tr" group-title="Ulusal",ATV',
         name="ATV",
-        url="https://trkvz-live.daioncdn.net/atv/atv.m3u8",
+        url="https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/atv/atv_1080p.m3u8",
         category="Ulusal",
     ),
 ]
