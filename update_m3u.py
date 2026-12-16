@@ -63,13 +63,13 @@ class Channel:
     category: str = "Ulusal"
 CUSTOM_CHANNELS: list[Channel] = [
     Channel(
-        extinf='#EXTINF:-1 tvg-id="ATV.tr" group-title="Ulusal",ATV',
+        extinf='#EXTINF:-1 tvg-id="ATV.tr" tvg-logo="https://i.imgur.com/HyVUwFC.png" group-title="Ulusal",ATV',
         name="ATV",
         url="https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/atv/atv_1080p.m3u8",
         category="Ulusal",
     ),
     Channel(
-        extinf='#EXTINF:-1 tvg-id="NOWTV.tr" group-title="Ulusal",NOW TV',
+        extinf='#EXTINF:-1 tvg-id="NOWTV.tr" tvg-logo="https://i.imgur.com/5EYjWK7.png" group-title="Ulusal",NOW TV',
         name="NOW TV",
         url="https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv.m3u8",
         category="Ulusal",
